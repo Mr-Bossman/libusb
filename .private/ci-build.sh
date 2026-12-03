@@ -102,13 +102,8 @@ echo ""
 echo "Building ..."
 
 if [ "${tidy}" = "yes" ]; then
-	# $(@D) and $(<F) are GNU Make automatic variables.
-	# $(@D): '$(@D)' is equivalent to '$(dirname $@)'.
-	# $(<F): '$(<F)' is equivalent to '$(notdir $<)'.
-	# example: 'src/foo.c' -> 'builddir/src/foo.c.compdb.json'
-	# More info: https://www.gnu.org/software/make/manual/html_node/Automatic-Variables.html
-	# add CFLAGS here as automake escapes them
-	cflags+=" -MJ \$(@D)/\$(<F).compdb.json"
+	# Parallel targets can compile the same source with different flags.
+	cflags+=" -MJ \$@.compdb.json"
 	make -j4 -k CFLAGS="${cflags}" CXXFLAGS="${cflags}"
 
 	# Create compile_commands.json from all the .compdb.json files.
