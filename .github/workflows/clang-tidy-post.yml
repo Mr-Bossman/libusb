@@ -40,9 +40,10 @@ jobs:
           test -f "$review"
           test ! -L "$review"
           test "$(stat -c %s "$review")" -le 1048576
-          # Keep the diagnostic; fix suggestions can use incorrect offsets after non-ASCII text.
-          jq '{event: "COMMENT", body: "clang-tidy reported warnings", comments:
-               [.comments[]? | {path, line: (.start_line // .line), side: "RIGHT", body: (.body | split("\n")[0])}]}' \
+          # Fix blocks can use incorrect byte offsets. Keep source excerpts and diagnostic notes.
+          jq 'def without_fixes: gsub("\n([^\n]+:[0-9]+:\n)?```(suggestion|diff)\n.*?\n```(?=\n|$)"; ""; "m");
+              {event: "COMMENT", body: "clang-tidy reported warnings", comments:
+               [.comments[]? | {path, line: (.start_line // .line), side: "RIGHT", body: (.body | without_fixes)}]}' \
             "$review" > clang-tidy-review-output.json
           echo 'ready=true' >> "$GITHUB_OUTPUT"
       - uses: ZedThree/clang-tidy-review/post@v0.23.1
