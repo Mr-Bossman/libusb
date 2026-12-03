@@ -102,7 +102,12 @@ echo ""
 echo "Building ..."
 
 if [ "${tidy}" = "yes" ]; then
-	# Parallel targets can compile the same source with different flags.
+	# $@ is the GNU Make automatic variable for the current target.
+	# For example, dpfp.o and dpfp_threaded-dpfp.o both come from dpfp.c.
+	# -MJ writes dpfp.o.compdb.json and dpfp_threaded-dpfp.o.compdb.json
+	# so parallel builds keep both sets of compiler flags.
+	# More info: https://www.gnu.org/software/make/manual/html_node/Automatic-Variables.html
+	# Pass CFLAGS to make here because Automake escapes them.
 	cflags+=" -MJ \$@.compdb.json"
 	make -j4 -k CFLAGS="${cflags}" CXXFLAGS="${cflags}"
 
