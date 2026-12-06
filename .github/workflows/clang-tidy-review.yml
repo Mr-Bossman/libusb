@@ -12,23 +12,49 @@ jobs:
   build:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - udev: enable
+            exclude: libusb/os/linux_netlink.c
+          - udev: disable
+            exclude: libusb/os/linux_udev.c,tests/umockdev.c
     steps:
       - uses: actions/checkout@v6
       - uses: ZedThree/clang-tidy-review@v0.23.1
         with:
-          apt_packages: libudev-dev,libumockdev-dev,umockdev,autoconf,automake,libtool,pkg-config,clang,jq
+          apt_packages: libudev-dev,libumockdev-dev,umockdev,autoconf,automake,libtool,pkg-config,clang
           split_workflow: true
           config_file: '/github/workspace/.clang-tidy'
           clang_tidy_version: 21
           build_dir: build-tidy
-          exclude: 'tests/fuzz/*'
-          install_commands: |
-            set -e
-            ./bootstrap.sh
-            .private/ci-build.sh --clang-tidy --no-asan --build-dir build-udev -- --enable-udev --srcdir=/github/workspace
-            .private/ci-build.sh --clang-tidy --no-asan --build-dir build-netlink -- --disable-udev --srcdir=/github/workspace
-            mkdir build-tidy
-            jq -s add build-udev/compile_commands.json build-netlink/compile_commands.json > build-tidy/compile_commands.json
+          exclude: tests/fuzz/*,${{ matrix.exclude }}
+          install_commands: >-
+            ./bootstrap.sh &&
+            .private/ci-build.sh --clang-tidy --no-asan --build-dir build-tidy
+            -- --${{ matrix.udev }}-udev --srcdir=/github/workspace
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tidy-${{ matrix.udev }}
+          path: clang-tidy-review-output.json
+          if-no-files-found: error
+
+  collect:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: tidy-*
+          path: reviews
+      - name: Combine backend findings into one PR review
+        run: |
+          jq -n --slurpfile udev reviews/tidy-enable/clang-tidy-review-output.json \
+            --slurpfile netlink reviews/tidy-disable/clang-tidy-review-output.json \
+            '{event: "COMMENT", body: "clang-tidy reported warnings",
+              comments: ([$udev[], $netlink[] | .comments[]?] | unique)}' > clang-tidy-review-output.json
+          jq '{pr_number: .number}' "$GITHUB_EVENT_PATH" > clang-tidy-review-metadata.json
       - uses: ZedThree/clang-tidy-review/upload@v0.23.1
 
   full:
